@@ -1,0 +1,43 @@
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.85\textwidth]{figures/09_weather_impact.png}
+\caption{Arrival indicators by weather category of the arrival hour (34 airports, complete hours; dashed line: good weather).}
+\label{fig:weather}
+\vspace{4pt}
+\includegraphics[width=0.85\textwidth]{figures/10_weather_or_demand.png}
+\caption{Additional arrival time by number of arrivals in the hour (bins of 10), hours with good and adverse weather.}
+\label{fig:weatherdemand}
+\end{figure*}
+
+\subsection{Explanatory model}
+A Spark MLlib \texttt{GBTRegressor} (20 iterations, depth 5) explains the additional time of each measured arrival in complete hours.
+\begin{itemize}[noitemsep,topsep=2pt]
+    \item \textbf{Features:} airport, entry sector, runway, aircraft class, operator (top 30), hour, day of week, hourly demand, previous-hour demand, and load factor (demand / airport's 90th-percentile demand). The number of level-offs is not a feature: it is part of the delay being explained.
+    \item \textbf{Temporal split:} training before 2026-07-14 (534,683 arrivals), test on the last 14 days (200,937 arrivals).
+    \item \textbf{Quality gate:} the model must beat a naive baseline (mean per airport and hour). Model: MAE 2.75~min, RMSE 4.48, $R^2$ 0.119; baseline: MAE 2.84, RMSE 4.64, $R^2$ 0.053. The model was therefore published. Per focus airport, however, the gain is small (EDDF 2.52 vs 2.56), nil (LFPG 2.66 vs 2.66, LFBO 1.86 vs 1.86) or negative (EGLL 4.29 vs 4.10).
+\end{itemize}
+
+\subsection{Variable importance and demand-smoothing scenario}
+The variable importance (Figure~\ref{fig:ml}, left) is dominated by the destination airport (0.55), then the aircraft class (0.15), the runway (0.09), the hour (0.07) and the load factor (0.05). These are importances in the trees, not shares of explained variance: the model explains 11.9\,\% of the variance.
+
+The scenario caps the hourly demand at the airport's 90th percentile and moves the excess flights to the nearest hours with room (same day). Predicted savings: 8.7~min/day at Frankfurt (cap 51/h, 7 flights moved per day), 6.4 at Toulouse (cap 8/h), 0.9 at Paris-CDG (cap 35/h, 19 moved per day), 0.7 at Heathrow (cap 45/h, 7 moved per day) and 0 at Stavanger. The tiny value at Heathrow ($-0.5$ in \texttt{prod-8} on the same data) shows the limit of one global model for 600+ airports with 14\,\% of Heathrow's arrivals measured: the descriptive demand effect (Figure~\ref{fig:saturation}) remains the stronger evidence.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{figures/07_model_and_scenario.png}
+\caption{Variable importance of the gradient-boosted trees (left) and predicted minutes saved per day by the demand-smoothing scenario (right).}
+\label{fig:ml}
+\end{figure}
+
+\subsection{Airport typology}
+A \texttt{StandardScaler} + \texttt{KMeans} clustering, with $k$ chosen by the silhouette among 3--6, groups 119 representative airports (at least 100 measured arrivals and 30\,\% coverage) into $k=3$ clusters (silhouette 0.55; Figure~\ref{fig:europe}, right): ``large airports, fluid arrivals'' (23, e.g.\ EDDF, EHAM, LEMD), ``medium airports, fluid arrivals'' (77, e.g.\ LFBO) and ``small airports, high additional time and frequent holdings'' (19). EGLL and LFPG are not clustered (coverage below 30\,\%).
+
+\subsection{Does the weather improve the model?}
+The same GBT (features, hyperparameters, split) is trained on the 488,552 arrivals at the 34 METAR airports, without and with the weather of the arrival hour (visibility, ceiling, wind, gust; IMC, CAT~I, fog, precipitation, thunderstorm flags). Without weather: MAE 2.638~min, $R^2$ 0.143; with weather: MAE 2.658, $R^2$ 0.125; naive baseline: 2.726. The weather variables take 13.6\,\% of the importance (gusts and mean wind first), yet the test error does not improve: bad-weather hours are few (about 1 in 9), partly absorbed by the airport, runway and demand variables, and on a 14-day summer test period the extra variables mainly add noise. Figure~\ref{fig:mlweather} shows that the airport and the runway still dominate the model with weather.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{figures/11_weather_model.png}
+\caption{Variable importance of the model with weather (weather variables in red).}
+\label{fig:mlweather}
+\end{figure}

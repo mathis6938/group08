@@ -1,0 +1,11 @@
+\paragraph{Reproducibility and environments.}
+A Python package with one module per layer (\texttt{src/opdi\_pipeline/}), run by \texttt{run\_pipeline.py -{}-env dev|prod -{}-layer ...}; \texttt{config/dev.toml} (10-day sample, \texttt{\textasciitilde/opdi-data-dev}) and \texttt{config/prod.toml} (full period, \texttt{\textasciitilde/opdi-data}). Run instructions: README of the repository~\cite{repo}.
+
+\paragraph{Tests (70 pytest tests).}
+Unit tests of the configuration, ingestion, Silver and arrival rules, ML, schemas and METAR parsing (units, ceiling, weather codes, thresholds, quarantine, hourly aggregation); a static check of the notebooks; and an end-to-end test of every layer through the CLI on a synthetic OPDI dataset served by a fake EUROCONTROL server, and a fake METAR archive, with planted defects (duplicates, orphan events, holdings, ground level-offs, invalid or duplicated METAR, a station unknown to the archive) and exact expected values.
+
+\paragraph{CI/CD with GitHub Actions.}
+A feature branch is merged into \texttt{dev} by pull request: tests on a GitHub-hosted runner, then the whole pipeline on the dev sample on the VM (self-hosted runner). A pull request from \texttt{dev} to \texttt{main} triggers the production run on the VM after a \textbf{manual approval} (GitHub environment \texttt{main}). Nightly dev and monthly production schedules; on-demand exploration and notebook execution (the figures of this report come from them, on the \texttt{prod-17} tables). Each run uploads its logs, reports and Gold tables as artifacts.
+
+\paragraph{Observability and quality gates.}
+Every run writes JSON reports and a \texttt{pipeline\_summary.json}; seven quality gates (Bronze contract and reconciliation, Silver accounting, no orphan event, Silver contracts, Gold validation, Gold published) all passed in \texttt{prod-17}.

@@ -1,0 +1,22 @@
+\paragraph{Source, volume and refresh.}
+\begin{enumerate}[noitemsep,topsep=2pt]
+    \item \textbf{EUROCONTROL OPDI v0.0.2}~\cite{opdi} (Parquet; monthly flight lists, ten-day windows of events and measurements; files can be republished):
+    \begin{itemize}[noitemsep]
+        \item \texttt{flight\_list} (3,304,717 rows): flight id, origin and destination, aircraft type and class, operator, first/last seen times.
+        \item \texttt{flight\_events} (86,670,133 rows): milestones of each flight (level-start/level-end, top of climb/descent, flight-level crossings, runway and parking events) with time, position and altitude.
+        \item \texttt{measurements} (118,779,222 rows): two cumulative values attached to events, \texttt{Distance flown (NM)} and \texttt{Time Passed (s)}.
+    \end{itemize}
+    \item \textbf{OurAirports}~\cite{ourairports} (CSV, updated daily): \texttt{airports} (86,397 rows) and \texttt{runways} (49,909 rows) for coordinates, elevation and runway identifiers.
+    \item \textbf{METAR} (CSV, Iowa Environmental Mesonet archive~\cite{iem}, no API key): the airport weather reports (every 30 or 60~min: visibility, cloud layers, wind, present weather) of 34 destination airports for the real period of the scope (94,486 rows): the 30 airports with the most measured arrivals and the focus airports.
+\end{enumerate}
+In total 50 source files (16 OPDI and OurAirports, 34 METAR), i.e.\ 5.46~GB once stored in Bronze.
+
+\paragraph{Suitability for distributed processing.}
+The events and measurements (205~M rows together) must be filtered, windowed per flight and joined with the flights and the airport dimension. Scans, shuffles and window functions over hundreds of millions of rows fit Spark DataFrames and Spark SQL, run here in local mode on a VM with 4~vCPU and 7.8~GB of RAM.
+
+\paragraph{Data quality risks (measured).}
+\begin{itemize}[noitemsep,topsep=2pt]
+    \item \textbf{Missing airports:} the origin (\texttt{adep}) is missing for 43.5\,\% of the flights and the destination (\texttt{ades}) for 40.3\,\%; both are known for 38.5\,\%. The altitude is valid for 99.95\,\% of the events.
+    \item \textbf{Uneven airport-event coverage:} only 48.8\,\% of the movement times come from an airport event (the rest from first/last seen times); the runway is known for 43.3\,\% of the movements (99.2\,\% of them matched to OurAirports). The runway entry at the destination is recorded for 82.8\,\% of the arrivals at Frankfurt and 83.4\,\% at Toulouse, but only 14.2\,\% at Heathrow and 13.9\,\% at Stavanger (Table~\ref{tab:results}).
+    \item \textbf{Source gap:} the source has no movement at all in Europe on June 9, 2026 from 10:00 to 23:59 UTC (14 hours), plus one abnormally low hour (June 6, 19:00 UTC). The Gold regularity check flags these 15 incomplete hours (less than 50\,\% of the median traffic of the same hour); they are excluded from the daily indicators and from the ML training.
+\end{itemize}

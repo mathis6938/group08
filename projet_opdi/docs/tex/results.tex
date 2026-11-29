@@ -1,0 +1,102 @@
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.85\textwidth]{figures/06_focus_airports.png}
+\caption{Focus airports: additional arrival time with its coverage (left), level-off minutes per arrival by flight-level band (centre), share of arrivals with a holding and fuel hypothesis (right).}
+\label{fig:focus}
+\end{figure*}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.62\textwidth]{figures/01_europe_additional_time_and_typology.png}
+\caption{Additional arrival time at 110 representative airports (left) and KMeans typology of 119 airports (right).}
+\label{fig:europe}
+\end{figure*}
+
+\begin{figure}[tbp]
+\centering
+\includegraphics[width=\linewidth]{figures/02_holding_hotspots_egll_lfpg.png}
+\caption{Location of the holdings around Paris-CDG and London-Heathrow, with the 40~NM and 100~NM rings.}
+\label{fig:holdings}
+\end{figure}
+
+\begin{figure}[tbp]
+\centering
+\includegraphics[width=\linewidth]{figures/04_saturation_curves.png}
+\caption{Mean additional arrival time by number of arrivals in the hour (bins of 5 arrivals per hour).}
+\label{fig:saturation}
+\end{figure}
+
+\begin{figure}[tbp]
+\centering
+\includegraphics[width=\linewidth]{figures/03_hour_day_heatmaps.png}
+\caption{Mean additional arrival time by hour (UTC) and day of the week.}
+\label{fig:heatmaps}
+\end{figure}
+
+\begin{figure}[tbp]
+\centering
+\includegraphics[width=\linewidth]{figures/05_real_descent_profiles.png}
+\caption{Real descent profiles (last hour before the runway): with holding (level-offs highlighted) and continuous, at Heathrow and Paris-CDG.}
+\label{fig:profiles}
+\end{figure}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{figures/08_weather_conditions.png}
+\caption{Weather category of the airport hours at the 34 METAR airports (focus airports in bold).}
+\label{fig:weathercond}
+\end{figure}
+
+
+
+\begin{table}[t]
+\centering
+\small
+\caption{Arrival efficiency at the focus airports (\texttt{prod-17}, 58 days, complete hours).}
+\label{tab:results}
+\footnotesize
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{lrrrrr}
+\toprule
+ & \textbf{LFBO} & \textbf{EDDF} & \textbf{LFPG} & \textbf{EGLL} & \textbf{ENZV} \\
+\midrule
+Arrivals & 6,264 & 37,767 & 29,504 & 38,002 & 4,263 \\
+100~NM ring entry & 86.3\,\% & 97.1\,\% & 98.1\,\% & 97.1\,\% & 47.7\,\% \\
+Runway entry & 83.4\,\% & 82.8\,\% & 26.4\,\% & 14.2\,\% & 13.9\,\% \\
+Measured transit (A) & 77.7\,\% & 81.8\,\% & 26.2\,\% & 13.8\,\% & 1.1\,\% (48) \\
+\textbf{Additional time (A)} & \textbf{1.9 min} & \textbf{2.7 min} & \textbf{3.1 min} & \textbf{4.9 min} & n/a \\
+\textbf{Level-off min / arrival (B)} & \textbf{1.6} & \textbf{4.1} & \textbf{4.6} & \textbf{4.4} & \textbf{0.2} \\
+\quad below FL70 & 0.72 & 1.36 & 1.92 & 0.25 & 0.08 \\
+\quad FL70--100 & 0.09 & 0.35 & 0.31 & 2.27 & 0.04 \\
+\quad FL100--200 & 0.12 & 0.96 & 1.06 & 1.24 & 0.02 \\
+\quad FL200 and above & 0.64 & 1.46 & 1.35 & 0.63 & 0.09 \\
+\textbf{Arrivals with holding} & \textbf{0.7\,\%} & \textbf{2.9\,\%} & \textbf{2.9\,\%} & \textbf{12.7\,\%} & \textbf{0.2\,\%} \\
+Holding minutes (58 days) & 415 & 6,356 & 5,812 & 32,802 & 214 \\
+Fuel hypothesis (level flight) & 2.2 t/day & 34 t/day & 30 t/day & 37 t/day & 0.2 t/day \\
+\bottomrule
+\end{tabular}
+
+\smallskip
+\scriptsize Level-off minutes per arrival by band: sum over the 58 days of the Gold table \texttt{airport\_arrival\_daily} divided by the arrivals.
+\end{table}
+
+Table~\ref{tab:results} and Figure~\ref{fig:focus} summarise the two indicators at the five focus airports.
+
+\paragraph{London-Heathrow --- demand-driven delay.}
+12.7\,\% of the arrivals hold (32,802 holding minutes over 58 days), and the level-offs are concentrated between FL70 and FL100 (2.27~min per arrival) and FL100--200 (1.24~min). The holdings form four zones, one per quadrant around the airport (Figure~\ref{fig:holdings}), consistent with Heathrow's four holding stacks. The additional time grows with the demand: about 0.1--0.2~min below 20 arrivals per hour, 2.4~min at 20--29, 4.5~min at 30--39 and 6.8~min at 40--49 (Figure~\ref{fig:saturation}). The worst hours are the morning wave (07--08 UTC, about 8--10~min; Figure~\ref{fig:heatmaps}).
+
+\paragraph{Paris-CDG and Frankfurt --- level flight rather than holding.}
+Both airports rarely hold (2.9\,\%) but fly 4.6~min (CDG) and 4.1~min (Frankfurt) level per arrival. At CDG the level-offs are below FL70 (1.92~min), between FL100 and FL200 (1.06~min) and above FL200 (1.35~min); its holdings are mostly east of the airport. Under the 12.7~kg/min hypothesis this level flight represents about 30~t (CDG) and 34~t (Frankfurt) of fuel per day; not all of it is avoidable. Their additional time does not grow with the demand: 2.5--2.9~min at Frankfurt between 20 and 59 arrivals per hour (it only rises in the few hours above 60), 2.4--4.3~min at CDG with no clear trend; CDG's worst hour is 06 UTC (4.9~min). Figure~\ref{fig:profiles} shows real descents with and without holding at Heathrow and CDG.
+
+\paragraph{Toulouse and Stavanger.}
+Toulouse is fluid: 1.9~min of additional time (1.8--2.3~min whatever the demand), 1.6~min of level flight and 0.7\,\% of arrivals with a holding. Stavanger shows only 0.2~min of level flight and 0.2\,\% of holdings, but its Indicator A cannot be measured (48 measured arrivals) and less than half of its arrivals are even seen entering the 100~NM ring: its low values partly reflect the poor receiver coverage, and must be read with care.
+
+\paragraph{Europe-wide.}
+Among the airports with $\ge$ 10,000 arrivals and 50\,\% coverage, the highest additional times are at London-Gatwick (4.3~min), Lisbon (3.9) and Milan-Malpensa (3.7), the lowest at Stockholm (2.0) and Budapest (1.9) (Figure~\ref{fig:europe}).
+
+\paragraph{Weather.}
+89\,\% of the 47,281 airport hours have good weather, from 70\,\% at Stavanger (15\,\% IMC) to 98\,\% at Barcelona (Figure~\ref{fig:weathercond}); thunderstorms cover only 268 airport hours. Over the 34 airports, every adverse category raises the additional time (Figure~\ref{fig:weather}): 2.8~min in good weather, 3.3 with precipitation, 3.5 in IMC, 3.9 with strong wind, 4.2 below CAT~I, and \textbf{7.4~min in thunderstorm hours}, which also double the level flight (6.3 vs 2.7~min) and multiply the holdings by six (13.4 vs 2.2\,\%). Low visibility raises holdings (7.2\,\%) but not level flight; at Heathrow, IMC hours reach 7.5~min against 4.8. Weather does not explain away the demand effect (Figure~\ref{fig:weatherdemand}): at Heathrow, adverse and good-weather hours have the same mean demand (33.5 vs 33.2 arrivals) and both curves rise with it, adverse weather adding 0.7 to 3.3~min on top; at Paris-CDG, adverse hours are busier (31 vs 23 arrivals), so part of their extra time is demand.
+
+\paragraph{Recommendations (hedged).}
+(1) Heathrow: the dependence on demand points to arrival flow management (spreading the morning wave, sequencing before the holding stacks). (2) Paris-CDG and Frankfurt: little holding but 4--5 minutes of level flight per arrival point to continuous-descent procedures. (3) Toulouse and Stavanger: no significant gain to expect on the arrival phase. (4) Thunderstorms: the few storm hours cost the most per flight; they call for tactical flow measures rather than structural ones.
+

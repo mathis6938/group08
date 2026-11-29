@@ -1,0 +1,29 @@
+\paragraph{Environment and ingestion method.}
+The pipeline runs on an Ubuntu VM of the UiS OpenStack cloud (4~vCPU, 7.8~GB RAM, Spark 3.5 in local mode, \texttt{/opt/spark}); development and production are two configurations on this VM with separate data folders and their own GitHub environments. The sources are files published in batches (monthly flight lists, ten-day windows of events, daily reference CSVs), sometimes republished, so we chose a \textbf{scheduled batch pull over HTTPS} rather than streaming: it matches the publication rhythm and makes every run reproducible from the manifest.
+\texttt{ingestion.py} asks the server for the size and \texttt{Last-Modified} date of each file (HTTP HEAD), downloads only new or republished files, and records every file in a manifest (URL, size, \texttt{Last-Modified}, SHA-256, run id, result). A disk guard (\texttt{min\_free\_gb = 4.0}) stops the downloads when the free space gets too low. In run \texttt{prod-4}, the republished OurAirports CSV files were detected and downloaded again.
+
+\paragraph{Preservation and lineage.}
+Bronze keeps the original columns and types, checked against a schema contract, and stores them in Parquet, partitioned by source period. Each row receives lineage columns: \texttt{\_source\_file}, \texttt{\_source\_period}, \texttt{\_source\_sha256}, \texttt{\_source\_last\_modified}, \texttt{\_ingestion\_run\_id}, \texttt{\_ingested\_at\_utc}, \texttt{\_bronze\_run\_id} and \texttt{\_bronze\_loaded\_at\_utc}. The lineage table is small and is joined with a broadcast join. A reconciliation compares the row counts of each raw file with Bronze (50/50 files in \texttt{prod-17}). The METAR files follow the same path (manifest, contract on the CSV header, \texttt{bronze/metar} with every column as text, partitioned by station); as an enrichment, a METAR file off its contract is left out and reported instead of stopping the run.
+
+\paragraph{Incremental Bronze.}
+A state file (\texttt{bronze/\_state.json}) stores the SHA-256 of the source file behind each Bronze partition. Only the files that are new or whose SHA-256 changed are rebuilt, with a dynamic partition overwrite; \texttt{--full-refresh} forces a complete rebuild. The state is saved only after a successful reconciliation (Listing~\ref{lst:bronze}).
+
+\begin{lstlisting}[language=Python, caption={Selection of the files to rebuild in \texttt{bronze.py} (excerpt).}, label={lst:bronze}]
+def files_to_build(settings, files):
+    """Raw files whose Bronze copy is missing or comes from another version of the source file."""
+    sha_now = {name: r["sha256"] for name, r in ingestion.last_manifest_entries(settings).items()}
+    state = {} if settings.full_refresh else load_state(settings)
+    todo = {}
+    for table, paths in files.items():
+        for path in paths:
+            name = Path(path).name
+            up_to_date = (sha_now.get(name) is not None and state.get(name) == sha_now[name]
+                          and bronze_location(settings, table, name).exists())
+            if not up_to_date:
+                todo.setdefault(table, []).append(path)
+    return todo
+\end{lstlisting}
+
+
+\paragraph{Evidence.}
+The first full Bronze build took \textbf{525.7~s} (\texttt{prod-4}). In \texttt{prod-8} no source file had changed, so the Bronze tables step took \textbf{0.4~s}. In \texttt{prod-17} only the two republished OurAirports files and the 34 new METAR files were built (\textbf{6.4~s}); the 14 OPDI files stayed untouched, and the reconciliation still checked all 50 files.

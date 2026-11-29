@@ -1,0 +1,9 @@
+\subsection{What worked, what did not}
+\begin{itemize}[noitemsep,topsep=2pt]
+    \item \textbf{Worked:} the incremental Bronze (525.7~s $\rightarrow$ 0.4~s when nothing changed); materialising intermediate tables instead of chaining lazy DataFrames; pruning columns and events early; quality gates and run reports; the end-to-end test on synthetic data on every pull request.
+    \item \textbf{Failed at first:} lazy DataFrames passed from Silver to the arrival study (\texttt{prod-5} out of memory). Lesson: materialise large intermediate results and measure before tuning.
+    \item \textbf{Added after the presentation:} the METAR weather went through every layer (manifest, contract, quarantine, Gold validation, tests) without changing any table. \textbf{To improve:} per-airport models, en-route weather and winds aloft, caching the flagged events for the quarantine write, and a wider period (winter weather).
+\end{itemize}
+
+\subsection{Limitations}
+No scheduled times (only additional time over an empirical reference); weather only at the destination, for 34 airports in summer; associations, not causality; uneven runway coverage (Table~\ref{tab:results}); a percentile reference misses a delay suffered by nearly every flight of a group; fuel from an average hypothesis, not a performance model; 14-hour source gap on June 9; OPDI v0.0.2 is a beta product.
