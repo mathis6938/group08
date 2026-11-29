@@ -1,0 +1,11 @@
+\paragraph{Project objective.}
+The project builds an automated and reproducible pipeline that ingests the raw OPDI flight list, flight events and measurements, turns them into trusted and reusable Silver tables, and serves Gold tables for one analytical question: \emph{how efficient is the arrival phase at a given airport, and when and where is time (and fuel) lost?} The consumers are the analysis notebooks of the repository (Gold dashboard, arrival-efficiency study) and the ML layer.
+
+\paragraph{Operational problem.}
+Near runway capacity, air traffic control absorbs the delay in the air: \textbf{holdings} (racetrack patterns at a fixed level) and \textbf{level-offs} that interrupt a continuous descent (CDO). Both cost time and fuel. As an order of magnitude we use a \textbf{fuel hypothesis of 12.7~kg per minute of level flight}, derived from the EUROCONTROL ECAC-wide CDO study~\cite{cdo} (46~kg of fuel for 217~s of level flight per flight from the top of descent, 2017 traffic), and $\text{CO}_2 = 3.16 \times$ fuel. It is an average, not an aircraft performance model.
+
+\paragraph{Focus airports.}
+Paris-CDG (\texttt{LFPG}, large hub, four parallel runways), Toulouse-Blagnac (\texttt{LFBO}, medium airport, commercial traffic and Airbus operations) and Stavanger-Sola (\texttt{ENZV}, regional airport of UiS with offshore helicopter traffic), compared with two benchmark hubs: London-Heathrow (\texttt{EGLL}, two runways) and Frankfurt (\texttt{EDDF}, four runways).
+
+\paragraph{Outside the scope.}
+OPDI v0.0.2 has no scheduled times, so punctuality is out of scope: all delays are an \textbf{additional transit time} with respect to an empirical unimpeded reference, inspired by EUROCONTROL's ASMA indicator. The weather is the one observed at the destination airport (METAR), not en route; all results are associations, not causal effects.

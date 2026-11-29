@@ -1,0 +1,83 @@
+\subsection{Data understanding and grain}
+\begin{itemize}[noitemsep,topsep=2pt]
+    \item \texttt{silver/flights}: one row per flight (key \texttt{flight\_id}), with standardised times, origin and destination enriched with OurAirports.
+    \item \texttt{silver/flight\_events}: one row per event (key \texttt{event\_id}); every event references an existing flight.
+    \item \texttt{silver/arrivals}: one row per arrival with a known destination (1,866,643 rows): 100~NM ring entry (time, position, sector), runway entry, transit time, reference and additional time, level-off and holding summary.
+    \item \texttt{silver/descent\_level\_offs}: one row per fused level-off during the descent (1,919,728 rows).
+    \item \texttt{silver/weather\_observations}: one row per METAR (station + time; 94,486 rows), typed (visibility in m, ceiling = lowest BKN/OVC/VV layer), with its conditions: IMC (visibility $<$ 5~km or ceiling $<$ 1,500~ft), below CAT~I (800~m / 200~ft), strong wind ($\ge$ 20~kt or gusts $\ge$ 30~kt), thunderstorm, precipitation and fog from the present-weather codes (not TEMPO).
+\end{itemize}
+The exploration of the real data shaped these definitions: OPDI splits one level flight into many short level-start/level-end pairs about 10~s apart (hence the fusion below), level events also exist on the ground for parked aircraft (excluded), OPDI's top-of-descent is missing for about one third of the arrivals (not used as a boundary), and the measurements are never attached to runway events.
+
+\subsection{Cleaning, standardisation, and quarantine}
+All the processing uses \textbf{DataFrames and Spark SQL}, with no RDD and no Python UDF: the Catalyst optimiser then prunes columns and pushes filters into the Parquet scans, and the per-flight logic uses window functions instead of row-by-row code. The METAR are the least structured input: free-text weather groups (e.g.\ \texttt{-TSRA BR}) and cloud layers are turned into typed columns and flags with native expressions (\texttt{rlike}, \texttt{when}), still without UDFs. Silver converts the types and gives one form to missing values, removes duplicates, and applies quality rules. A row that fails a rule is not dropped silently: it goes to a quarantine table with the first rule it fails (e.g.\ \texttt{DURATION\_GT\_24H}, \texttt{INVALID\_COORDINATES}, \texttt{ORPHAN\_EVENT}). In \texttt{prod-17}, 625 flights (\texttt{DURATION\_GT\_24H}) and 9,100 events (\texttt{ORPHAN\_EVENT}, events of a flight that is not valid) were quarantined. The METAR rules (\texttt{UNPARSABLE\_TIMESTAMP}, \texttt{INVALID\_WIND}, \texttt{INVALID\_VISIBILITY}, \texttt{INVALID\_TEMPERATURE}, \texttt{MISSING\_STATION}) quarantined no row in \texttt{prod-17}; they are exercised by the tests. A before/after report proves the row accounting: Bronze = out of scope + quarantined + duplicates + Silver (Table~\ref{tab:accounting}).
+
+\begin{table*}[t]
+\centering
+\small
+\caption{Row accounting across the layers (run \texttt{prod-17}).}
+\footnotesize
+\label{tab:accounting}
+\begin{tabular}{llrrl}
+\toprule
+\textbf{Layer} & \textbf{Table} & \textbf{Input rows} & \textbf{Output rows} & \textbf{Accounting} \\
+\midrule
+Bronze & \texttt{flight\_list} & 3,304,717 & 3,304,717 & reconciled with the raw files \\
+Bronze & \texttt{flight\_events} & 86,670,133 & 86,670,133 & reconciled with the raw files \\
+Bronze & \texttt{measurements} & 118,779,222 & 118,779,222 & reconciled with the raw files \\
+Bronze & \texttt{metar} & 94,486 & 94,486 & reconciled with the 34 raw files \\
+\midrule
+Silver & \texttt{flights} & 3,304,717 & \textbf{3,127,830} & $-$175,452 out of scope, $-$810 duplicates, $-$625 quarantined \\
+Silver & \texttt{flight\_events} & 86,670,133 & \textbf{84,000,238} & $-$2,660,795 out of scope, $-$9,100 quarantined \\
+Silver & \texttt{arrivals} & 3,127,830 & \textbf{1,866,643} & flights with a known destination \\
+Silver & \texttt{descent\_level\_offs} & --- & \textbf{1,919,728} & fused level-offs \\
+Silver & \texttt{weather\_observations} & 94,486 & \textbf{94,486} & 0 out of scope, 0 duplicates, 0 quarantined \\
+\midrule
+Gold & airport movements & 3,127,830 & \textbf{3,636,308} & 1,767,608 departures, 1,868,700 arrivals \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\subsection{Arrival-efficiency indicators in PySpark}
+
+\paragraph{Indicator A --- additional arrival time.}
+For each arrival, the entry into the 100~NM circle around the destination is interpolated between the last event outside and the first event inside the circle ($d$: distance to the airport):
+\begin{equation}
+    t_{\text{entry}} = t_1 + \alpha\,(t_2 - t_1), \qquad \alpha = \frac{d_1 - 100}{d_1 - d_2}
+\end{equation}
+The entry sector is one of 8 sectors of 45°. The runway time is the first \texttt{entry-runway} event at the destination below its elevation + 1,500~ft. The \textbf{unimpeded reference} $T_{\text{ref}}$ is the 20th percentile of the transit time per airport $\times$ runway $\times$ aircraft class $\times$ entry sector, with a fallback to class $\times$ sector, then to the airport, when a group has fewer than 20 flights:
+\begin{equation}
+    \Delta t = (t_{\text{runway}} - t_{\text{entry}}) - T_{\text{ref}}, \qquad 5 \le t_{\text{runway}} - t_{\text{entry}} \le 120~\text{min}
+\end{equation}
+
+\paragraph{Indicator B --- level-offs and holdings.}
+Within 200~NM of the destination, from the last event at the highest level to the runway, consecutive level chunks less than 60~s and 200~ft apart are fused with window functions (Listing~\ref{lst:fusion}); a fused level-off is kept if it lasts at least 30~s and is at least 1,000~ft above the airport. Level-offs are grouped in four bands (below FL70, FL70--100, FL100--200, FL200 and above). A \textbf{holding} is a level-off of at least 4~min whose distance flown (from the measurements) is at least 1.5 times its displacement.
+
+\begin{lstlisting}[language=Python, caption={Fusion of the level chunks in \texttt{arrivals.py} (excerpt).}, label={lst:fusion}]
+w_merge = Window.partitionBy("flight_id").orderBy("seg_start_utc")
+with_grouping = (
+    paired_segments
+    .withColumn("prev_end_utc", lag("seg_end_utc").over(w_merge))
+    .withColumn("prev_alt_ft", lag("seg_alt_ft").over(w_merge))
+    .withColumn("gap_s", unix_timestamp("seg_start_utc") - unix_timestamp("prev_end_utc"))
+    .withColumn("alt_diff_ft", spark_abs(col("seg_alt_ft") - col("prev_alt_ft")))
+    .withColumn("is_new_group", when(
+        col("prev_end_utc").isNull() | (col("gap_s") < 0)
+        | (col("gap_s") > cfg.level_merge_max_gap_s)
+        | (col("alt_diff_ft") > cfg.level_merge_max_alt_diff_ft), lit(1)).otherwise(lit(0)))
+    .withColumn("group_id", spark_sum("is_new_group").over(w_merge))
+)
+# then groupBy(flight_id, group_id): start = min, end = max, altitude = median,
+# first/last position and distance flown = min/max of a struct ordered by time (deterministic)
+\end{lstlisting}
+
+\subsection{Performance: evidence and tuning}
+
+\paragraph{Where the time goes.}
+The final production run \texttt{prod-17} took 17~min~5~s for the deployment job (ingest 2~min~42~s, Bronze 31~s, Silver 10~min~7~s, Gold 1~min~14~s, ML 1~min~44~s) (14~min~43~s for \texttt{prod-8}, 18~min~44~s for \texttt{prod-4}, before the incremental Bronze). The extra time is the first download of the 34 METAR files (2~s pause per request to the public archive) and the ML weather comparison (44.5~s); the weather costs only 4.7~s in Silver and 4.7~s in Gold. The slowest steps are writing \texttt{silver/flight\_events} (243.6~s), the arrival study (205.5~s, of which 147.5~s for the level-offs and 51.6~s for the arrivals) and writing \texttt{quarantine/flight\_events}.
+
+\paragraph{Incident \texttt{prod-5}.}
+The first version of the arrival study received the \emph{lazy} Silver DataFrames, so Spark recomputed the whole Silver chain (86~M events) several times, and the run failed after 13~minutes with \texttt{java.lang.OutOfMemoryError: GC overhead limit exceeded}. The fix (PR~\#12): (1) read the \emph{written} Silver tables instead of the lazy DataFrames; (2) read only the needed columns and the events within 300~NM of the destination, cached on disk; (3) join a single measurement type (\texttt{Distance flown (NM)}) instead of aggregating the 119~M measurements; (4) write \texttt{silver/descent\_level\_offs} first, then build \texttt{silver/arrivals} from it.
+The next run (\texttt{prod-6}) passed with an arrival step of 217~s; it took 205.5~s in \texttt{prod-17}.
+
+\paragraph{Other choices and what was not tuned.}
+Small tables (lineage, airport dimension) are broadcast, and the events are partitioned by source period. The quarantine write recomputes the event rules for only 9,100 rows (about 100~s): identified but not optimised for a monthly schedule; caching the flagged events (and a 4~GB driver) would come next if the volume grew; the Silver cost grows linearly with the number of events.

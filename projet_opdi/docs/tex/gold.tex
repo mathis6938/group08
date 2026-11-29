@@ -1,0 +1,7 @@
+Gold is written in \textbf{Spark SQL} (one query per table in \texttt{src/opdi\_pipeline/sql/}) and differs from Silver: smaller tables, aggregated for one question each.
+\begin{itemize}[noitemsep,topsep=2pt]
+    \item \textbf{Traffic:} \texttt{airport\_daily\_ops} (43,397 rows), \texttt{airport\_hourly\_ops} (474,130), \texttt{runway\_usage} (23,500), \texttt{airport\_ground\_times} (43,397).
+    \item \textbf{Arrival efficiency:} \texttt{arrival\_reference} (3,046), \texttt{airport\_arrival\_daily} (41,334), \texttt{airport\_arrival\_hourly} (381,863), \texttt{holding\_hotspots} (20,438).
+    \item \textbf{Weather:} \texttt{airport\_weather\_hourly} (47,281 airport hours: worst visibility and ceiling, mean wind, vector-mean direction, maximum gust, one category per hour, THUNDERSTORM $>$ LOW\_VISIBILITY $>$ IMC $>$ STRONG\_WIND $>$ PRECIPITATION $>$ GOOD; an hour without METAR has no row) and \texttt{arrival\_weather\_impact} (168 rows: arrival indicators per airport and category).
+    \item \textbf{Correctness and readiness:} 38 validation checks (reconciliation with Silver, ranges, consistency, one row per airport hour, every arrival counted once in one weather category, schema contracts) all passed in \texttt{prod-17}. Gold is published (\texttt{\_SUCCESS} marker, \texttt{run\_status} history) only if every check passes; the regularity check flags the incomplete hours for the consumers.
+\end{itemize}
